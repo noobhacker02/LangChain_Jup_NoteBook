@@ -1,213 +1,55 @@
 # LangChain_Jup_NoteBook
-This repository contains a collection of Python scripts and Jupyter Notebook examples demonstrating advanced techniques for building applications with Large Language Models (LLMs) using the LangChain framework and Google's Gemini models.
-LangChain & Google Gemini: Advanced LLM Techniques
-This repository contains a collection of Python scripts and Jupyter Notebook examples demonstrating advanced techniques for building applications with Large Language Models (LLMs) using the LangChain framework and Google's Gemini models.
 
-📜 Overview
-This project explores several key patterns in LLM application development, from simple conversational bots with memory to complex, multi-agent systems capable of reasoning, using tools, and answering questions from documents.
+A single Jupyter notebook that walks through the basics of building LLM apps with [LangChain](https://www.langchain.com/) and Google Gemini: prompts, chains, conversational memory, RAG over a PDF, a simple answer check, query rewriting, tool-using agents and a keyword-based router.
 
-✨ Features
-Conversational Memory: Building chatbots that can remember previous interactions.
+The notebook is [Langchain.ipynb](Langchain.ipynb). It is written as personal learning notes, so cells build on each other and some are small variations of the same idea.
 
-Retrieval-Augmented Generation (RAG): Querying and extracting information from your own documents (PDFs).
+## What the notebook covers
 
-Vector Stores: Using FAISS for efficient similarity searches on document embeddings.
+| Section (notebook headings) | What the code does |
+|---|---|
+| Setup | Loads `GOOGLE_API_KEY` from a `.env` file and lists the Gemini models available to your key. |
+| Base, Prompt Template | Calls `ChatGoogleGenerativeAI` (`gemini-2.0-flash`) and builds `PromptTemplate` / `ChatPromptTemplate` prompts. |
+| Chains | `prompt \| llm` pipelines, and `LLMChain` with `ConversationBufferMemory` so the model remembers earlier turns. |
+| Dynamic prompt using history | A hand-written `chat()` function and an `LLMChain` version, both with `{style}` and `{wording}` placeholders in the system prompt. |
+| LLM with RAG, no history | Loads a PDF with `PyPDFLoader`, splits it (`CharacterTextSplitter`, 1000/100), embeds it with `sentence-transformers/all-MiniLM-L6-v2`, indexes it in FAISS and answers through `RetrievalQA` with source documents. |
+| Evaluating procedures | Prints the sources for an answer, a console "was this helpful?" prompt, and a `QAEvalChain` that asks Gemini to grade the answer against a reference answer. |
+| Query rewriters | An `LLMChain` rewrites a vague question into a retrieval-friendly one before it goes to the RAG chain. |
+| Basic tools with agent | A conversational agent with a `Calculator` tool and a `WebSearch` tool. **The web search is a stub** that returns a "Simulated search results" string. |
+| History chat with tools and agents | Three variants of a keyword router: maths expressions go to a calculator agent, messages mentioning pdf/document/book/chapter go to the RAG chain, everything else goes to the conversational chain. |
 
-Query Analysis & Rewriting: Improving retrieval accuracy by refining user questions.
+## Tech stack
 
-LLM-based Evaluation: Assessing the quality of RAG system responses.
+Python, LangChain (`langchain`, `langchain-community`), `langchain-google-genai`, `google-generativeai`, Google Gemini, FAISS (`faiss-cpu`), `pypdf`, `sentence-transformers`, python-dotenv, Jupyter.
 
-AI Agents & Tools: Creating agents that can use tools like a calculator or a web search.
+## Setup
 
-Advanced Routing: Building a multi-agent system that intelligently routes user queries to the most appropriate agent (e.g., a conversational agent, a document agent, or a tool-using agent).
+```bash
+pip install langchain langchain-community langchain-google-genai google-generativeai python-dotenv pypdf faiss-cpu sentence-transformers jupyter
+```
 
-🚀 Getting Started
-Follow these steps to set up and run the examples.
+Create a `.env` file next to the notebook with your Google AI Studio key:
 
-1. Prerequisites
-Python 3.8 or higher.
+```
+GOOGLE_API_KEY=your_key_here
+```
 
-A Google API Key for using the Gemini models. You can get one from Google AI Studio.
+For the RAG and router sections, put a PDF named `SurroundedbyIdiots.pdf` in the same folder as the notebook, or change the file name in those cells. The PDF is not included in this repository.
 
-2. Installation
-Clone the repository:
+Then run `jupyter notebook Langchain.ipynb` and execute the cells in order.
 
-git clone <your-repo-url>
-cd <your-repo-name>
+## Saved results
 
-Install the required Python packages:
+The saved outputs show that the notebook ran with Gemini on the author's machine, for example:
 
-pip install langchain langchain-google-genai google-generativeai pypdf faiss-cpu sentence-transformers
+- The model list printed in the setup cell includes `gemini-2.5-flash`.
+- The RAG chain answered "What are the 4 personality types?" from the PDF, and the `QAEvalChain` cell graded that answer `CORRECT` against a short reference answer (one example, not a benchmark).
+- The calculator agent answered `25*7` with `175`.
 
-3. Environment Setup
-Set your Google API key as an environment variable. This is the most secure way to handle your API keys.
+## Notes and limitations
 
-On macOS/Linux:
-
-export GOOGLE_API_KEY="YOUR_API_KEY"
-
-On Windows:
-
-set GOOGLE_API_KEY="YOUR_API_KEY"
-
-Alternatively, you can pass the key directly when initializing the LLM, but this is not recommended for production code.
-
-⚙️ Code Examples Breakdown
-The code is divided into several key examples demonstrating different functionalities.
-
-1. Basic Chatbot with Memory
-This example shows how to create a simple chatbot that remembers the context of a conversation using ConversationBufferMemory.
-
-from langchain.memory import ConversationBufferMemory
-from langchain.chains import LLMChain
-from langchain.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_google_genai import ChatGoogleGenerativeAI
-
-# 1. Initialize the LLM
-llm = ChatGoogleGenerativeAI(model="gemini-pro") # Or another Gemini model
-
-# 2. Create a prompt template with a placeholder for history
-chat_prompt = ChatPromptTemplate.from_messages([
-    ("system", "You are a helpful assistant who replies concisely."),
-    MessagesPlaceholder(variable_name="history"),  # This is where memory will be injected
-    ("human", "{input}")
-])
-
-# 3. Set up memory
-memory = ConversationBufferMemory(memory_key="history", return_messages=True)
-
-# 4. Create the LLMChain
-chat_chain = LLMChain(
-    llm=llm,
-    prompt=chat_prompt,
-    memory=memory,
-    verbose=True # Set to True to see the full prompt being sent to the LLM
-)
-
-# 5. Start the conversation
-print(chat_chain.run(input="Hello! My name is Talha Shaikh, the vibe coder."))
-print(chat_chain.run(input="What is my name?"))
-
-2. Retrieval-Augmented Generation (RAG) from a PDF
-This example demonstrates how to build a system that can answer questions based on the content of a PDF file.
-
-Note: Place a PDF file named SurroundedbyIdiots.pdf in the root directory or update the file path.
-
-from langchain_community.document_loaders import PyPDFLoader
-from langchain.text_splitter import CharacterTextSplitter
-from langchain.vectorstores import FAISS
-from langchain.embeddings import HuggingFaceEmbeddings
-from langchain.chains import RetrievalQA
-
-# 1. Load and split the PDF document
-loader = PyPDFLoader("SurroundedbyIdiots.pdf")
-docs = loader.load()
-splitter = CharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
-split_docs = splitter.split_documents(docs)
-
-# 2. Create embeddings and a FAISS vector store
-embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
-vectorstore = FAISS.from_documents(split_docs, embeddings)
-
-# 3. Create the retriever
-retriever = vectorstore.as_retriever()
-
-# 4. Initialize the LLM
-llm = ChatGoogleGenerativeAI(model="gemini-pro")
-
-# 5. Create the RetrievalQA chain
-qa_chain = RetrievalQA.from_chain_type(
-    llm=llm,
-    retriever=retriever,
-    return_source_documents=True
-)
-
-# 6. Ask a question
-query = "Summarize the key points about personality types."
-result = qa_chain({"query": query})
-
-print("Answer:", result["result"])
-print("\nSources:", [doc.metadata["source"] for doc in result["source_documents"]])
-
-3. Agent with Tools
-This example creates an agent that can use external tools, like a calculator, to answer questions it cannot solve on its own.
-
-from langchain.agents import Tool, initialize_agent, AgentType
-from langchain_google_genai import ChatGoogleGenerativeAI
-
-# 1. Initialize the LLM
-llm = ChatGoogleGenerativeAI(model="gemini-pro")
-
-# 2. Define the calculator tool
-def calculator_tool(query: str):
-    try:
-        return str(eval(query))
-    except Exception as e:
-        return f"Error: {e}"
-
-tools = [
-    Tool(
-        name="Calculator",
-        func=calculator_tool,
-        description="Performs basic arithmetic calculations. Use this for any math questions."
-    )
-]
-
-# 3. Initialize the agent
-# Note: For newer LangChain versions, you might need a different agent setup.
-# This example uses a conversational agent that also has memory.
-memory = ConversationBufferMemory(memory_key="chat_history", return_messages=True)
-agent = initialize_agent(
-    tools,
-    llm,
-    agent=AgentType.CONVERSATIONAL_REACT_DESCRIPTION,
-    memory=memory,
-    verbose=True
-)
-
-# 4. Run the agent
-response = agent.run("What is 25 * 7?")
-print("Answer:", response)
-
-4. Multi-Agent Router
-This is the most advanced example. It uses a router to decide which specialized agent should handle a given query. This allows the system to handle conversational chit-chat, document-based questions, and tool-based queries effectively.
-
-# (This combines code from previous sections: RAG, Tools, and Conversational)
-# ... assume llm, retrieval_agent, api_agent, and conversational_chain are defined ...
-
-import re
-
-# Simple keyword-based router
-def multi_agent_router(query):
-    query_lower = query.lower()
-
-    # Route 1: If it's a math question, use the tool agent
-    if re.search(r"\d+[\+\-\*\/]\d+", query):
-        print("--- Routing to API/Tool Agent ---")
-        return api_agent.run(query)
-
-    # Route 2: If it mentions a document, use the RAG agent
-    elif any(word in query_lower for x in ["pdf", "document", "book", "chapter"]):
-        print("--- Routing to Document Retrieval Agent ---")
-        result_dict = retrieval_agent({"query": query})
-        return result_dict["result"]
-
-    # Route 3: Default to the conversational agent
-    else:
-        print("--- Routing to Conversational Agent ---")
-        return conversational_chain.run(input=query, style="Elaborate", wording="friendly")
-
-# --- Test the router ---
-queries = [
-    "Summarize key points from the PDF about red personalities.",
-    "What is 125 * 8?",
-    "Hello! Who are you today?",
-]
-
-for q in queries:
-    print("\n[User Query]:", q)
-    response = multi_agent_router(q)
-    print("[Final Response]:", response)
-
-
-Happy coding!
+- The code uses the classic LangChain API (`LLMChain`, `initialize_agent`, `ConversationBufferMemory`, `langchain.vectorstores`). The saved outputs include LangChain deprecation warnings, and newer major versions of LangChain may have removed these imports. If you hit an `ImportError`, install an older `langchain` release.
+- The `Calculator` tool uses Python `eval` on model-provided text. This is fine for a demo but not safe for untrusted input.
+- Some example prompts and outputs in the notebook are deliberately rude or provocative (testing system-prompt styles). Edit them freely.
+- The `%pip install` cells in the notebook install `faiss-cpu`, `pypdf` and `sentence-transformers`.
+- No LICENSE file is included in this repository.
